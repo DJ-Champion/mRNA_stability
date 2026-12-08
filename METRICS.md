@@ -193,6 +193,150 @@ metrics:
 
 ---
 
+## `dinucleotides.tsv`
+
+Whole-sequence dinucleotide content per transcript per region: every
+adjacent base pair, with no reading frame. Long format, one row per
+`(transcript, region)` pair, like `sequence_basic`.
+
+Downstream (R) ingestion brief: `DINUCLEOTIDES_R_PROMPT.md`.
+
+| column                | description                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------- |
+| `transcript_id`       | from `manifest.tsv`, preserved verbatim                                                           |
+| `gene_id`             | normalised                                                                                        |
+| `region`              | `mRNA`, `CDS`, `5UTR` or `3UTR` (default set; see config)                                         |
+| `length`              | region length, nt                                                                                 |
+| `n_dinuc`             | adjacent pairs with both bases in ACGU                                                            |
+| `dinuc_count_<XY>`    | number of `XY` dinucleotides. 16 columns                                                          |
+| `dinuc_density_<XY>`  | `count / n_dinuc`. 16 columns; sum to 1. `NA` if `n_dinuc == 0`                                   |
+| `dinuc_rho_<XY>`      | `density(XY) / (f(X) · f(Y))`, `f` = base frequency among the region's ACGU bases. 16 columns     |
+
+`<XY>` covers the 16 dinucleotides in alphabetical order with the RNA
+spelling: `AA AC AG AU CA CC CG CU GA GC GG GU UA UC UG UU`.
+
+**Why three measures.**
+
+* **Count and density.** ZAP (CpG) and RNase L (UpA) act on the whole
+  molecule, so this is the mechanistic measure for decay. Tulloch et al.
+  (2014) varied CpG / UpA *count* in a fixed-length insert. Across
+  transcripts whose lengths differ by orders of magnitude, count and
+  density are different features: CpG count correlates with length at
+  r = 0.56–0.74 by region, CpG density at −0.11 to −0.30. Neither can be
+  recovered from the other without `n_dinuc`, so both are given.
+* **`rho`.** The dinucleotide relative abundance of Burge et al. (1992) /
+  Karlin & Burge (1995), the established "genomic signature" measure. It
+  corrects for base composition and makes values comparable with the
+  dinucleotide literature. It is the single-strand form; there is no
+  reverse-complement symmetrisation, because mRNA is single-stranded.
+  The published low / high cut-offs (ρ < 0.78, > 1.25) were set for
+  ~20 kb random sequences, so they are only a rough guide at mRNA
+  lengths.
+
+**Relation to `codon_junction`.** The CDS row pools all three codon
+position classes (P1-P2, P2-P3, P3-A1), which suits the ZAP / RNase L
+question because the enzymes do not see the reading frame.
+`codon_junction`'s `freq` isolates the P3-A1 class that drives codon pair
+scores. It asks a different question and is not a subset of this table.
+
+**Population baseline** (human_all, mean of per-transcript `rho`):
+
+| region | median `n_dinuc` | CG | UA | UG | CA |
+|---|---|---|---|---|---|
+| mRNA | 3,352 | 0.43 | 0.62 | 1.28 | 1.19 |
+| CDS | 1,421 | 0.47 | 0.53 | 1.39 | 1.22 |
+| 5UTR | 142 | 0.81 | 0.54 | 1.08 | 1.00 |
+| 3UTR | 1,320 | 0.25 | 0.70 | 1.28 | 1.20 |
+
+`tests/test_dinucleotides_synthetic.py::test_mammalian_baseline` checks
+the CDS and 3'UTR pattern when the data is present.
+
+**Optional config:**
+
+```
+metrics:
+  dinucleotides:
+    enabled: true
+    regions: [mRNA, CDS, 5UTR, 3UTR]   # default; each needs extracted_<region>.fa
+```
+
+Without `regions`, any default region whose FASTA is absent is skipped
+with a warning. With `regions`, every listed region is required.
+
+**Sharp edges:**
+
+* Rows exist only for `(transcript, region)` pairs with a FASTA record,
+  as in `sequence_basic`. A transcript with no 3'UTR has no `3UTR` row,
+  rather than an `NA` row (human_all: 13,601 mRNA and CDS rows, 13,590
+  5UTR rows, 13,595 3UTR rows).
+* The region is used exactly as extracted. The CDS row includes the stop
+  codon, which is part of the molecule.
+* A dinucleotide with any non-ACGU base is skipped. Base frequencies
+  for `rho` use ACGU bases only.
+* `n_dinuc == 0` (region shorter than 2 nt, or all ambiguous): counts 0,
+  density and `rho` `NA`. Happens once in human_all (a 1-nt 5'UTR).
+* `rho_XY` is `NA` when base X or Y is absent from the region. In human_all
+  this happens only in short UTRs (5'UTR: e.g. 202 `rho_UA`, 46 `rho_CG`).
+  `rho = 0` (both bases present, pair absent) is a real value.
+* 5'UTRs are short: 2,265 human 5'UTRs have fewer than 50 dinucleotides,
+  where `rho` and density are noisy. Filter or weight on `n_dinuc`.
+* The 16 density columns sum to 1, so don't put all 16 in one linear
+  model unregularised.
+
+---
+
+## `gc_by_position.tsv`
+
+GC content at codon positions 1, 2 and 3 of the CDS. GC3 is strongly
+associated with codon optimality and mRNA stability, largely independent
+of CAI. GC1 and GC2 are mostly set by amino-acid composition. Wide format,
+one row per manifest transcript.
+
+Downstream (R) ingestion brief: `GC_BY_POSITION_R_PROMPT.md`.
+
+| column          | description                                                                                         |
+| --------------- | --------------------------------------------------------------------------------------------------- |
+| `transcript_id` | from `manifest.tsv`, preserved verbatim                                                             |
+| `gene_id`       | normalised                                                                                          |
+| `cds_n_codons`  | in-frame sense codons used (terminal stop removed)                                                  |
+| `cds_gc1`       | G+C fraction at codon position 1                                                                    |
+| `cds_gc2`       | G+C fraction at codon position 2                                                                    |
+| `cds_gc3`       | G+C fraction at codon position 3                                                                    |
+
+Codon framing matches `codon_junction`. The final codon is removed if it
+is a stop. The start codon is included. Internal in-frame stops are kept
+as codons. A CDS whose length is not a multiple of 3 is `NA`, not
+trimmed.
+
+**Population baseline** (human_all, 13,601 CDSs): mean GC1 0.57,
+GC2 0.43, GC3 0.60. GC3 varies most (SD 0.17, range 0.22–1.0; GC1 and
+GC2 SD ≈ 0.07).
+
+**GC3s not reported.** GC3 at synonymous sites (excluding Met, Trp and
+stops) is a common variant. On human_all it correlates with GC3 at
+r = 0.998, so it adds nothing here.
+
+No config options and no reference data:
+
+```
+metrics:
+  gc_by_position:
+    enabled: true
+```
+
+**Sharp edges:**
+
+* Each position's denominator is its ACGU bases. An ambiguous base is
+  left out at its own position only. `cds_gc<k>` is `NA` if position
+  `k` has no ACGU base.
+* CDS not a multiple of 3, or no sense codons: all `NA`, with a warning.
+* Manifest transcript with no CDS record: `NA` row (gene_id kept).
+* Expect strong correlations with other composition features: CDS
+  `gc_content` in `sequence_basic`, and CpG measures in `dinucleotides`
+  and `codon_junction` (junction freq_CG vs GC3 r = 0.79).
+
+---
+
 ## `stopfree.tsv`
 
 Longest stop-codon-free segment per transcript region. Long format — one
@@ -603,6 +747,8 @@ nmd_full     <- read.delim("runs/<dataset>/metrics/nmd_fragility_any.tsv", na = 
 nmd_window  <- read.delim("runs/<dataset>/metrics/nmd_fragility_window.tsv", na = "NA")
 uorf        <- read.delim("runs/<dataset>/metrics/uorf.tsv", na = "NA")
 codon_junc  <- read.delim("runs/<dataset>/metrics/codon_junction.tsv", na = "NA")
+dinuc       <- read.delim("runs/<dataset>/metrics/dinucleotides.tsv", na = "NA")  # long: filter region
+gc_pos      <- read.delim("runs/<dataset>/metrics/gc_by_position.tsv", na = "NA")
 
 # Wide table per transcript (long → wide on the basic-composition stats)
 library(dplyr); library(tidyr)
@@ -624,7 +770,10 @@ merged <- manifest %>%
   left_join(nmd_window, by = c("transcript_id", "gene_id"),
             suffix = c("", "_window")) %>%
   left_join(uorf,       by = c("transcript_id", "gene_id")) %>%
-  left_join(codon_junc, by = c("transcript_id", "gene_id"))
+  left_join(codon_junc, by = c("transcript_id", "gene_id")) %>%
+  left_join(gc_pos,     by = c("transcript_id", "gene_id")) %>%
+  left_join(dinuc %>% filter(region == "3UTR") %>% select(-region, -length),
+            by = c("transcript_id", "gene_id"))
 ```
 
 `n_exons` appears in both `junctions.tsv` and `architecture.tsv`. A naive

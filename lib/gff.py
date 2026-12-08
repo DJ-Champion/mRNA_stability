@@ -250,3 +250,128 @@ def split_composite_fasta_id(
     if len(parts) < 3:
         return None
     return parts[0], '_'.join(parts[1:-1]), parts[-1]
+
+
+# ---------------------------------------------------------------------------
+# FASTA reading and manifest matching for sequence-based plugins
+#
+# Shared by the newer FASTA-consuming plugins (dinucleotides,
+# gc_by_position). Older plugins (sequence_basic, codon_aa_counts, cai,
+# codon_junction, ...) still carry private copies of the same logic.
+# ---------------------------------------------------------------------------
+
+def iter_fasta(fa_path: Path):
+    """Yield (record_id, sequence) pairs from a FASTA file.
+
+    record_id is the first whitespace-delimited token after '>'. Multi-line
+    records and blank lines are handled. The sequence is returned as-is
+    (no case or U/T normalisation).
+    """
+    header: str | None = None
+    chunks: list[str] = []
+    with open(fa_path) as f:
+        for raw in f:
+            line = raw.rstrip('\r\n')
+            if not line:
+                continue
+            if line.startswith('>'):
+                if header is not None:
+                    yield header, ''.join(chunks)
+                rest = line[1:].strip()
+                header = rest.split(None, 1)[0] if rest else ''
+                chunks = []
+            else:
+                chunks.append(line.strip())
+        if header is not None:
+            yield header, ''.join(chunks)
+
+
+def read_manifest_genes(manifest_tsv: Path) -> list[dict]:
+    """One {'transcript_id', 'gene_id'} per unique transcript, first-seen order.
+
+    The manifest is long (one row per transcript per region). gene_id is
+    the first non-empty value seen for the transcript, normalised; '' if
+    the manifest has no gene_id column.
+    """
+    order: list[str] = []
+    gene_by_tid: dict[str, str] = {}
+    with open(manifest_tsv, 'r', newline='') as f:
+        reader = csv.DictReader(f, delimiter='\t')
+        fields = reader.fieldnames or []
+        if 'transcript_id' not in fields:
+            raise ValueError(
+                f"manifest.tsv has no 'transcript_id' column; got {fields}")
+        has_gene = 'gene_id' in fields
+        for row in reader:
+            tid = row.get('transcript_id') or ''
+            if not tid:
+                continue
+            if tid not in gene_by_tid:
+                order.append(tid)
+                gene_by_tid[tid] = ''
+            gid_raw = row.get('gene_id', '') if has_gene else ''
+            if gid_raw and not gene_by_tid[tid]:
+                gene_by_tid[tid] = normalise_id(gid_raw)
+    return [{'transcript_id': t, 'gene_id': gene_by_tid[t]} for t in order]
+
+
+def build_manifest_index(transcript_ids) -> dict[str, str]:
+    """Map raw / prefix-stripped / normalised forms of each manifest
+    transcript_id to the verbatim manifest ID. First write wins."""
+    index: dict[str, str] = {}
+    for tid in transcript_ids:
+        for key in (tid, strip_prefix(tid), normalise_id(tid)):
+            if key:
+                index.setdefault(key, tid)
+    return index
+
+
+def resolve_fasta_record(record_id: str, manifest_index: dict[str, str],
+                         region: str) -> str | None:
+    """Resolve a FASTA header to the verbatim manifest transcript_id.
+
+    Tries the transcript part of a composite '<gene>_<tx>_<region>' header
+    first, then the whole header; each in raw / prefix-stripped /
+    normalised form. None if nothing matches.
+    """
+    parsed = split_composite_fasta_id(record_id, region=region)
+    candidates: list[str] = []
+    if parsed is not None:
+        candidates.append(parsed[1])
+    candidates.append(record_id)
+    for cand in candidates:
+        for key in (cand, strip_prefix(cand), normalise_id(cand)):
+            if key and key in manifest_index:
+                return manifest_index[key]
+    return None
+
+
+def read_region_records(fa_path: Path, manifest_index: dict[str, str],
+                        region: str, logger: logging.Logger):
+    """Yield (manifest_tid, sequence) for records of one region FASTA.
+
+    Unmatched headers and duplicate matches are skipped and summarised in
+    one warning each at the end.
+    """
+    seen: set[str] = set()
+    n_records = n_unmatched = n_dup = 0
+    sample: list[str] = []
+    for record_id, seq in iter_fasta(fa_path):
+        n_records += 1
+        tid = resolve_fasta_record(record_id, manifest_index, region)
+        if tid is None:
+            n_unmatched += 1
+            if len(sample) < 5:
+                sample.append(record_id)
+            continue
+        if tid in seen:
+            n_dup += 1
+            continue
+        seen.add(tid)
+        yield tid, seq
+    if n_unmatched:
+        logger.warning("%s: %d/%d FASTA record(s) did not match the manifest; "
+                       "sample: %s", region, n_unmatched, n_records, sample)
+    if n_dup:
+        logger.warning("%s: %d duplicate match(es) skipped (first kept).",
+                       region, n_dup)
