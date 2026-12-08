@@ -63,9 +63,10 @@ Currently implemented:
 | `nmd_fragility_window` | wide | NMD-tripwire density in a configurable junction-anchored upstream window |
 | `uorf` | wide | classical and overlapping uORF counts, length stats, intercistronic distances |
 | `codon_junction` | wide | CDS codon-boundary (P3-A1) dinucleotide frequencies and junction-adapted odds ratios; codon pair bias proxy |
+| `dinucleotides` | long (one row per transcript per region) | whole-sequence dinucleotide counts, densities and Burge odds ratios (mRNA, CDS, 5'UTR, 3'UTR) |
+| `gc_by_position` | wide | GC content at CDS codon positions 1, 2, 3 (GC1 / GC2 / GC3) |
 
-For planned metrics (`gc_by_position`, `kozak`, `stop_context`,
-`utr3_motifs`) and metrics explicitly out of scope (CAI / CSC, miRNA
+For planned metrics (`kozak`, `stop_context`, `utr3_motifs`) and metrics explicitly out of scope (CAI / CSC, miRNA
 seeds, Nc), see `PLANNED_METRICS.md`.
 
 ## Family clustering
@@ -262,6 +263,8 @@ The `-d / -t` flags can be replaced with `DATASET=` and `TOOL=` env vars.
       nmd_fragility_distal_window.py
       uorf.py
       codon_junction.py
+      dinucleotides.py
+      gc_by_position.py
 
     tools/
       rnafold/

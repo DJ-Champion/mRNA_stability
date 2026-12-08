@@ -40,6 +40,10 @@ fixture (which plants one cross-family 3'UTR pair for it to find):
                                            #   sequences, properties, and a
                                            #   real-data baseline (skips if absent;
                                            #   CODON_JUNCTION_BASELINE_CDS=<fa>)
+      test_dinucleotides_synthetic.py      # per-region dinucleotide counts / density / rho
+      test_gc_by_position_synthetic.py     # GC1 / GC2 / GC3
+                                           #   (both: real-data baselines skip if absent;
+                                           #   BASELINE_EXTRACT_DIR=<extracted_regions dir>)
       fixtures/
         _generate_and_verify.py            # generates the CDS FASTA + self-checks
         synthetic_5x200.gff3               # 5-exon × 200-nt transcript, + strand
