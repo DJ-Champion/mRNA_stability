@@ -483,10 +483,24 @@ of codon `i` (P3) and position 1 of codon `i + 1` (A1). For `GCC-GAA` the
 junction dinucleotide is `CG`. Wide format, one row per manifest
 transcript.
 
-A per-transcript proxy for codon pair bias. Kunec & Osterrieder (2016)
-showed that codon pair bias in mammals largely reflects CpG and UpA at the
-P3-A1 junction. These columns measure that junction directly, per
-transcript, without a species-wide codon pair score table.
+A per-transcript proxy for codon pair bias. Moura et al. (2005, 2007)
+showed that codon-pair context bias is concentrated at the P3-A1 (3-1)
+boundary. Tulloch et al. (2014) and Kunec & Osterrieder (2016) showed
+that codon pair bias largely reflects CpG and UpA at that junction. These
+columns measure the junction directly, per transcript, without a
+species-wide codon pair score table.
+
+**Use `freq` as the primary columns; `rho` is exploratory.** The 32
+feature columns are not equivalent and should not be pulled into a model
+as one block. Tulloch et al. (2014) separated codon pair bias from
+dinucleotide content experimentally. The fitness effect tracked absolute
+CpG / UpA, not a composition-corrected ratio, so the motif density
+(`freq`) is the measure with direct support. `rho` was computed as well
+and is kept for exploratory comparison. It is not used in the primary
+analysis. It also still correlates with GC3 (r = 0.62 for CG in
+human_all, about the same as the whole-CDS Burge ρ), so it is not
+independent of GC3 either. For a raw count, use
+`cds_junc_freq_XY × cds_junc_n_valid`.
 
 Downstream (R) ingestion brief: `CODON_JUNCTION_R_PROMPT.md`.
 
@@ -495,8 +509,8 @@ Downstream (R) ingestion brief: `CODON_JUNCTION_R_PROMPT.md`.
 | `transcript_id`       | from `manifest.tsv`, preserved verbatim                                                                             |
 | `gene_id`             | normalised                                                                                                          |
 | `cds_junc_n_valid`    | junctions used (both bases in ACGU). `NA` if no CDS record, CDS length not a multiple of 3, or < 2 sense codons |
-| `cds_junc_freq_<XY>`  | `count(P3 = X, A1 = Y) / cds_junc_n_valid`. 16 columns                                                              |
-| `cds_junc_rho_<XY>`   | `freq(XY) / (f_P3(X) · f_A1(Y))`. 16 columns                                                                        |
+| `cds_junc_freq_<XY>`  | **primary.** `count(P3 = X, A1 = Y) / cds_junc_n_valid`. 16 columns                                                 |
+| `cds_junc_rho_<XY>`   | **exploratory.** `freq(XY) / (f_P3(X) · f_A1(Y))`. 16 columns                                                       |
 
 `<XY>` covers the 16 dinucleotides in alphabetical order with the RNA
 spelling: `AA AC AG AU CA CC CG CU GA GC GG GU UA UC UG UU`. `f_P3(X)` and
@@ -505,9 +519,15 @@ the transcript's valid junctions. So `rho` measures enrichment or depletion
 at the junction after removing third-position (GC3 / wobble) and
 first-position (amino-acid) composition. `rho > 1` means enriched.
 
-**Provenance of `rho`.** The form is the dinucleotide odds ratio
-`ρXY = fXY / (fX · fY)` of Burge et al. (1992), which Kunec & Osterrieder
-also use. Here it is **adapted**, and is not their measure:
+**Provenance.** Each part comes from a different source:
+
+* The formula is the dinucleotide odds ratio `ρXY = fXY / (fX · fY)` of
+  Burge et al. (1992). Kunec & Osterrieder also use it.
+* The P3-A1 framing is from Moura et al. and Kunec & Osterrieder.
+* The position-specific expected value (P3 and A1 base frequencies) is
+  our own variant and does not come from any of these papers.
+
+It is therefore not Kunec & Osterrieder's measure:
 
 * They compute it over every adjacent dinucleotide in a sequence, with
   whole-sequence base frequencies as the expected value. Here only the
@@ -517,9 +537,10 @@ also use. Here it is **adapted**, and is not their measure:
   across all codon pairs ranked by codon pair score, for a whole species.
   They do not compute a junction ρ per sequence.
 
-The P3- and A1-specific expected value is what removes GC3 and
-amino-acid composition. A whole-sequence expected value would leave GC3,
-the main influence on P3, in the measure. Values are therefore not
+The P3- and A1-specific expected value removes the *compositional* part
+of GC3 and amino-acid composition (r with GC3 falls from 0.79 for
+`freq_CG` to 0.62 for `rho_CG`). It does not remove the biological link:
+CpG depletion itself is weaker in GC-rich genes. Values are therefore not
 comparable to whole-sequence ρ. Their low / high cut-offs (ρ < 0.78,
 > 1.25) were set for whole-sequence ρ on ~20 kb random sequences and do
 not apply here.
@@ -560,9 +581,10 @@ metrics:
   short CDSs; 4 human transcripts have no A at P3 or at A1. `rho = 0`
   (both marginals present, pair absent) is a real value.
 * `rho` is noisy for short CDSs. Filter or weight on
-  `cds_junc_n_valid` downstream. The 32 columns are compositional
-  (each set of 16 `freq` sums to 1), so don't put them all in one
-  linear model unregularised.
+  `cds_junc_n_valid` downstream. The 16 `freq` columns are
+  compositional (they sum to 1), so don't put all 16 in one linear
+  model unregularised. Start from the signals of interest (CG, UA, UG,
+  CA).
 * Manifest transcript with no CDS record: `NA` row (gene_id kept).
 
 ---
