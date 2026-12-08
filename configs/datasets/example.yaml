@@ -79,6 +79,10 @@ metrics:
     enabled: true
     # No options — junctions reads canonical.gff and manifest.tsv only.
 
+  # codon_junction:
+  #   enabled: true
+  #   # No options — reads extracted_CDS.fa and manifest.tsv only.
+
   # cai:
   #   enabled: true
   #   cocoputs_tsv: data/references/human/Human_CDS.tsv  # CoCoPUTs source; needed only

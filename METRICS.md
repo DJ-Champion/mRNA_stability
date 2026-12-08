@@ -476,6 +476,72 @@ metrics:
 
 ---
 
+## `codon_junction.tsv`
+
+Dinucleotides spanning adjacent codon boundaries in the CDS: position 3
+of codon `i` (P3) and position 1 of codon `i + 1` (A1). A simple proxy
+for codon pair bias (Kunec & Osterrieder 2016). For `GCC-GAA` the
+junction dinucleotide is `CG`. Wide format, one row per manifest
+transcript.
+
+| column                | description                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `transcript_id`       | from `manifest.tsv`, preserved verbatim                                                                             |
+| `gene_id`             | normalised                                                                                                          |
+| `cds_junc_n_valid`    | junctions used (both bases in ACGU). `NA` if no CDS record, CDS length not a multiple of 3, or < 2 sense codons |
+| `cds_junc_freq_<XY>`  | `count(P3 = X, A1 = Y) / cds_junc_n_valid`. 16 columns                                                              |
+| `cds_junc_rho_<XY>`   | `freq(XY) / (f_P3(X) · f_A1(Y))`. 16 columns                                                                        |
+
+`<XY>` covers the 16 dinucleotides in alphabetical order with the RNA
+spelling: `AA AC AG AU CA CC CG CU GA GC GG GU UA UC UG UU`. `f_P3(X)` and
+`f_A1(Y)` are the frequencies of base `X` at P3 and base `Y` at A1 across
+the transcript's valid junctions. So `rho` measures enrichment or depletion
+at the junction after removing third-position (GC3 / wobble) and
+first-position (amino-acid) composition. `rho > 1` means enriched.
+
+**Junction set.** For `N` in-frame sense codons there are `N − 1`
+junctions. The final codon is removed first if it is a stop
+(TAA / TAG / TGA), so no junction includes stop-codon bases. In-frame
+stops *before* the end (e.g. selenocysteine UGA; 19 of 13,601 human
+MANE CDSs) are treated as ordinary codons, because the ribosome reads them
+and the junctions either side are real.
+
+**Population baseline** (human_all, 13,601 CDSs; mean of per-transcript
+`rho`): CG 0.41, UA 0.56, UG 1.47, CA 1.36. Matches the expected
+mammalian pattern: CpG and UpA depleted, UpG and CpA enriched.
+`tests/test_codon_junction_synthetic.py::test_mammalian_baseline` checks this when the data is
+present.
+
+No config options and no reference data:
+
+```
+metrics:
+  codon_junction:
+    enabled: true
+```
+
+**Sharp edges:**
+
+* CDS length not a multiple of 3: all `NA`, with a warning. Unlike
+  `codon_aa_counts` and `cai`, the incomplete final codon is not
+  trimmed, because the reading frame is suspect.
+* A junction with any non-ACGU base (N, IUPAC codes) is dropped from
+  both numerator and denominator. Only that junction goes; the
+  codon's other junction can still count. An ambiguous base at codon
+  position 2 affects nothing.
+* `cds_junc_n_valid == 0` (every junction ambiguous): all 32 feature
+  columns `NA`, `cds_junc_n_valid` = 0.
+* `rho` is `NA` when `f_P3(X) = 0` or `f_A1(Y) = 0`. This happens for
+  short CDSs; 4 human transcripts have no A at P3 or at A1. `rho = 0`
+  (both marginals present, pair absent) is a real value.
+* `rho` is noisy for short CDSs. Filter or weight on
+  `cds_junc_n_valid` downstream. The 32 columns are compositional
+  (each set of 16 `freq` sums to 1), so don't put them all in one
+  linear model unregularised.
+* Manifest transcript with no CDS record: `NA` row (gene_id kept).
+
+---
+
 ## Joining tables in R
 
 Typical downstream pattern:
@@ -489,6 +555,7 @@ nmd_core    <- read.delim("runs/<dataset>/metrics/nmd_fragility_nearest.tsv", na
 nmd_full     <- read.delim("runs/<dataset>/metrics/nmd_fragility_any.tsv", na = "NA")
 nmd_window  <- read.delim("runs/<dataset>/metrics/nmd_fragility_window.tsv", na = "NA")
 uorf        <- read.delim("runs/<dataset>/metrics/uorf.tsv", na = "NA")
+codon_junc  <- read.delim("runs/<dataset>/metrics/codon_junction.tsv", na = "NA")
 
 # Wide table per transcript (long → wide on the basic-composition stats)
 library(dplyr); library(tidyr)
@@ -509,7 +576,8 @@ merged <- manifest %>%
             suffix = c("", "_full")) %>%
   left_join(nmd_window, by = c("transcript_id", "gene_id"),
             suffix = c("", "_window")) %>%
-  left_join(uorf,       by = c("transcript_id", "gene_id"))
+  left_join(uorf,       by = c("transcript_id", "gene_id")) %>%
+  left_join(codon_junc, by = c("transcript_id", "gene_id"))
 ```
 
 `n_exons` appears in both `junctions.tsv` and `architecture.tsv`. A naive
