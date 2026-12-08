@@ -36,6 +36,10 @@ fixture (which plants one cross-family 3'UTR pair for it to find):
       run_audit_check.py                   # nucleotide leakage audit, end-to-end
       test_nmd_fragility_synthetic.py      # the three-model sanity check
       test_lib_family.py                   # lib/family.py units
+      test_codon_junction_synthetic.py     # P3-A1 junction metric; hand-built
+                                           #   sequences, properties, and a
+                                           #   real-data baseline (skips if absent;
+                                           #   CODON_JUNCTION_BASELINE_CDS=<fa>)
       fixtures/
         _generate_and_verify.py            # generates the CDS FASTA + self-checks
         synthetic_5x200.gff3               # 5-exon × 200-nt transcript, + strand
