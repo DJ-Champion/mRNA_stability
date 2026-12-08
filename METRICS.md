@@ -479,10 +479,16 @@ metrics:
 ## `codon_junction.tsv`
 
 Dinucleotides spanning adjacent codon boundaries in the CDS: position 3
-of codon `i` (P3) and position 1 of codon `i + 1` (A1). A simple proxy
-for codon pair bias (Kunec & Osterrieder 2016). For `GCC-GAA` the
+of codon `i` (P3) and position 1 of codon `i + 1` (A1). For `GCC-GAA` the
 junction dinucleotide is `CG`. Wide format, one row per manifest
 transcript.
+
+A per-transcript proxy for codon pair bias. Kunec & Osterrieder (2016)
+showed that codon pair bias in mammals largely reflects CpG and UpA at the
+P3-A1 junction. These columns measure that junction directly, per
+transcript, without a species-wide codon pair score table.
+
+Downstream (R) ingestion brief: `CODON_JUNCTION_R_PROMPT.md`.
 
 | column                | description                                                                                                         |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------- |
@@ -498,6 +504,25 @@ spelling: `AA AC AG AU CA CC CG CU GA GC GG GU UA UC UG UU`. `f_P3(X)` and
 the transcript's valid junctions. So `rho` measures enrichment or depletion
 at the junction after removing third-position (GC3 / wobble) and
 first-position (amino-acid) composition. `rho > 1` means enriched.
+
+**Provenance of `rho`.** The form is the dinucleotide odds ratio
+`ρXY = fXY / (fX · fY)` of Burge et al. (1992), which Kunec & Osterrieder
+also use. Here it is **adapted**, and is not their measure:
+
+* They compute it over every adjacent dinucleotide in a sequence, with
+  whole-sequence base frequencies as the expected value. Here only the
+  P3-A1 junctions count, and the expected value uses base frequencies
+  at P3 and at A1.
+* Their P3-A1 analysis is a different method: dinucleotide frequencies
+  across all codon pairs ranked by codon pair score, for a whole species.
+  They do not compute a junction ρ per sequence.
+
+The P3- and A1-specific expected value is what removes GC3 and
+amino-acid composition. A whole-sequence expected value would leave GC3,
+the main influence on P3, in the measure. Values are therefore not
+comparable to whole-sequence ρ. Their low / high cut-offs (ρ < 0.78,
+> 1.25) were set for whole-sequence ρ on ~20 kb random sequences and do
+not apply here.
 
 **Junction set.** For `N` in-frame sense codons there are `N − 1`
 junctions. The final codon is removed first if it is a stop

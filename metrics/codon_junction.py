@@ -1,8 +1,14 @@
 """
 codon_junction — dinucleotides spanning adjacent codon boundaries (P3-A1).
 
-A simple, interpretable proxy for codon pair bias (Kunec & Osterrieder
-2016). For a CDS of N in-frame sense codons (terminal stop removed) there
+A per-transcript proxy for codon pair bias: Kunec & Osterrieder (2016)
+showed that mammalian codon pair bias largely reflects CpG / UpA at the
+P3-A1 junction. The rho columns adapt the Burge et al. (1992) dinucleotide
+odds ratio to the junction, with P3- / A1-specific base frequencies as the
+expected value. This is not the whole-sequence rho Kunec & Osterrieder
+report; see METRICS.md, "Provenance of rho".
+
+For a CDS of N in-frame sense codons (terminal stop removed) there
 are N - 1 codon junctions; junction i is the dinucleotide formed by
 position 3 of codon i (P3) and position 1 of codon i+1 (A1). Example:
 GCC-GAA gives the junction dinucleotide CG.
