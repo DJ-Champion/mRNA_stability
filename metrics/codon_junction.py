@@ -6,7 +6,8 @@ showed that mammalian codon pair bias largely reflects CpG / UpA at the
 P3-A1 junction. The rho columns adapt the Burge et al. (1992) dinucleotide
 odds ratio to the junction, with P3- / A1-specific base frequencies as the
 expected value. This is not the whole-sequence rho Kunec & Osterrieder
-report; see METRICS.md, "Provenance of rho".
+report; see METRICS.md, "Provenance". The freq columns are the primary
+features; rho is exploratory (METRICS.md says why).
 
 For a CDS of N in-frame sense codons (terminal stop removed) there
 are N - 1 codon junctions; junction i is the dinucleotide formed by
