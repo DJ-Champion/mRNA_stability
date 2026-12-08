@@ -62,7 +62,7 @@ Currently implemented:
 | `nmd_fragility_full` | wide | NMD-tripwire density across the full NMD-competent CDS prefix (last junction > 50 nt rule) |
 | `nmd_fragility_window` | wide | NMD-tripwire density in a configurable junction-anchored upstream window |
 | `uorf` | wide | classical and overlapping uORF counts, length stats, intercistronic distances |
-| `codon_junction` | wide | CDS codon-boundary (P3-A1) dinucleotide frequencies and odds ratios; codon pair bias proxy |
+| `codon_junction` | wide | CDS codon-boundary (P3-A1) dinucleotide frequencies and junction-adapted odds ratios; codon pair bias proxy |
 
 For planned metrics (`gc_by_position`, `kozak`, `stop_context`,
 `utr3_motifs`) and metrics explicitly out of scope (CAI / CSC, miRNA
